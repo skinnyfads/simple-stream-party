@@ -6,7 +6,10 @@ import { createServerContext } from "./server/context.js";
 import { registerHttpRoutes } from "./server/http-routes.js";
 import { registerWsRoutes } from "./server/ws-routes.js";
 
-const app = Fastify({ logger: true });
+const app = Fastify({
+  logger: true,
+  routerOptions: { maxParamLength: 512 },
+});
 app.register(cors, {
   origin: "*",
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
