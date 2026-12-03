@@ -21,6 +21,7 @@ export type PlaybackState = {
   videoUrl?: string; // Kept for legacy compatibility if needed
   hlsUrl?: string;
   hlsStatus?: string;
+  thumbnailsUrl?: string;
   playbackTimeSec: number;
   isPlaying: boolean;
   lastUpdatedAtMs: number;

@@ -9,6 +9,9 @@ const env = cleanEnv(process.env, {
   DATA_DIR: str({ default: "data" }),
   PUBLIC_BASE_URL: str({ default: "" }),
   EXTERNAL_HLS_ALLOWED_HOSTS: str({ default: "" }),
+  THUMBNAIL_INTERVAL_SEC: num({ default: 10 }),
+  THUMBNAIL_WIDTH: num({ default: 160 }),
+  THUMBNAIL_HEIGHT: num({ default: 90 }),
 });
 
 export default env;

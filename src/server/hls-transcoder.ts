@@ -2,6 +2,11 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import {
+  createThumbnailGenerator,
+  type ThumbnailMeta,
+  type ThumbnailStatus,
+} from "./video-thumbnails.js";
 
 export type HlsStatus = "pending" | "processing" | "ready" | "error";
 
@@ -16,6 +21,14 @@ export type HlsTranscoder = {
   getStatus: (videoId: string) => HlsStatus;
   getHlsDir: (videoId: string) => string;
   getPlaylistPath: (videoId: string) => string;
+  getThumbnailStatus: (videoId: string) => ThumbnailStatus;
+  getThumbnailDir: (videoId: string) => string;
+  getThumbnailMeta: (videoId: string) => Promise<ThumbnailMeta | null>;
+  ensureThumbnails: (
+    videoId: string,
+    sourceFilePath?: string,
+  ) => Promise<ThumbnailMeta | null>;
+  buildThumbnailVtt: (meta: ThumbnailMeta) => string;
   ensureHls: (
     videoId: string,
     sourceFilePath: string,
@@ -32,6 +45,7 @@ export type HlsTranscoder = {
 export const createHlsTranscoder = (dataDir: string): HlsTranscoder => {
   const hlsBaseDir = path.join(dataDir, "hls");
   const states = new Map<string, HlsVideoState>();
+  const thumbnails = createThumbnailGenerator(dataDir);
 
   const getHlsDir = (videoId: string): string =>
     path.join(hlsBaseDir, videoId);
@@ -169,6 +183,7 @@ export const createHlsTranscoder = (dataDir: string): HlsTranscoder => {
         if (alreadyExists) {
           state.status = "ready";
           states.set(videoId, { ...state });
+          void thumbnails.ensureThumbnails(videoId);
           onDone?.({ ...state });
           return;
         }
@@ -186,13 +201,18 @@ export const createHlsTranscoder = (dataDir: string): HlsTranscoder => {
 
         if (result.ok) {
           state.status = "ready";
+          states.set(videoId, { ...state });
           console.log(`[hls] transcoding complete: ${videoId}`);
-        } else {
-          state.status = "error";
-          state.error = result.error;
-          console.error(`[hls] transcoding failed: ${videoId}`, result.error);
+
+          // Generate thumbnails while the original source still exists.
+          await thumbnails.ensureThumbnails(videoId, sourceFilePath);
+          onDone?.({ ...state });
+          return;
         }
 
+        state.status = "error";
+        state.error = result.error;
+        console.error(`[hls] transcoding failed: ${videoId}`, result.error);
         states.set(videoId, { ...state });
         onDone?.({ ...state });
       } catch (err) {
@@ -238,6 +258,11 @@ export const createHlsTranscoder = (dataDir: string): HlsTranscoder => {
     getStatus,
     getHlsDir,
     getPlaylistPath,
+    getThumbnailStatus: thumbnails.getStatus,
+    getThumbnailDir: thumbnails.getThumbnailDir,
+    getThumbnailMeta: thumbnails.getMeta,
+    ensureThumbnails: thumbnails.ensureThumbnails,
+    buildThumbnailVtt: thumbnails.buildVtt,
     ensureHls,
     isReady,
     transcodeAll,

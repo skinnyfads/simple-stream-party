@@ -32,6 +32,9 @@ export const registerHttpRoutes = (
         modifiedAtMs: video.modifiedAtMs,
         hlsUrl: `${baseUrl}/videos/${video.id}/hls/playlist.m3u8`,
         hlsStatus: context.hlsTranscoder.getStatus(video.id),
+        thumbnailStatus: context.hlsTranscoder.getThumbnailStatus(video.id),
+        thumbnailsUrl: `${baseUrl}/videos/${video.id}/thumbnails`,
+        thumbnailVttUrl: `${baseUrl}/videos/${video.id}/thumbnails.vtt`,
       })),
     };
   });
@@ -62,6 +65,141 @@ export const registerHttpRoutes = (
       videoId,
       status: context.hlsTranscoder.getStatus(videoId),
     };
+  });
+
+  app.get<{
+    Params: { videoId: string };
+  }>("/videos/:videoId/thumbnails", async (request, reply) => {
+    const { videoId } = request.params;
+
+    if (isExternalVideoId(videoId)) {
+      reply.code(404);
+      return { error: "thumbnails_not_supported" };
+    }
+
+    const video = await context.getVideoById(videoId);
+    if (!video) {
+      reply.code(404);
+      return { error: "video_not_found" };
+    }
+
+    const meta = await context.hlsTranscoder.getThumbnailMeta(videoId);
+    if (!meta) {
+      if (!context.hlsTranscoder.isReady(videoId)) {
+        reply.code(404);
+        return { error: "hls_not_ready" };
+      }
+
+      void context.hlsTranscoder.ensureThumbnails(videoId);
+      return {
+        videoId,
+        status: context.hlsTranscoder.getThumbnailStatus(videoId),
+      };
+    }
+
+    const baseUrl = context.getBaseUrl(request);
+    return {
+      videoId,
+      status: "ready",
+      durationSec: meta.durationSec,
+      intervalSec: meta.intervalSec,
+      width: meta.width,
+      height: meta.height,
+      columns: meta.columns,
+      rows: meta.rows,
+      tileCount: meta.tileCount,
+      sprites: meta.sheets.map((sheet) => ({
+        url: `${baseUrl}/videos/${encodeURIComponent(videoId)}/thumbnails/${encodeURIComponent(sheet.fileName)}`,
+        fileName: sheet.fileName,
+        startTimeSec: sheet.startTimeSec,
+        tileCount: sheet.tileCount,
+      })),
+      vttUrl: `${baseUrl}/videos/${encodeURIComponent(videoId)}/thumbnails.vtt`,
+    };
+  });
+
+  app.get<{
+    Params: { videoId: string };
+  }>("/videos/:videoId/thumbnails.vtt", async (request, reply) => {
+    const { videoId } = request.params;
+
+    if (isExternalVideoId(videoId)) {
+      reply.code(404);
+      return { error: "thumbnails_not_supported" };
+    }
+
+    const video = await context.getVideoById(videoId);
+    if (!video) {
+      reply.code(404);
+      return { error: "video_not_found" };
+    }
+
+    const meta = await context.hlsTranscoder.getThumbnailMeta(videoId);
+    if (!meta) {
+      if (context.hlsTranscoder.isReady(videoId)) {
+        void context.hlsTranscoder.ensureThumbnails(videoId);
+      }
+      reply.code(404);
+      return { error: "thumbnails_not_ready" };
+    }
+
+    reply.header("Content-Type", "text/vtt; charset=utf-8");
+    reply.header("Cache-Control", "no-cache");
+    return reply.send(context.hlsTranscoder.buildThumbnailVtt(meta));
+  });
+
+  app.get<{
+    Params: { videoId: string; spriteFile: string };
+  }>("/videos/:videoId/thumbnails/:spriteFile", async (request, reply) => {
+    const { videoId, spriteFile } = request.params;
+
+    if (isExternalVideoId(videoId)) {
+      reply.code(404);
+      return { error: "thumbnails_not_supported" };
+    }
+
+    const video = await context.getVideoById(videoId);
+    if (!video) {
+      reply.code(404);
+      return { error: "video_not_found" };
+    }
+
+    const safeName = path.basename(spriteFile);
+    if (
+      safeName !== spriteFile ||
+      path.extname(safeName).toLowerCase() !== ".jpg"
+    ) {
+      reply.code(400);
+      return { error: "invalid_thumbnail_file" };
+    }
+
+    const thumbnailDir = context.hlsTranscoder.getThumbnailDir(videoId);
+    const fullPath = path.join(thumbnailDir, safeName);
+    const normalized = path.normalize(fullPath);
+    if (!normalized.startsWith(thumbnailDir + path.sep)) {
+      reply.code(400);
+      return { error: "invalid_path" };
+    }
+
+    try {
+      const stat = await fsp.stat(fullPath);
+      if (!stat.isFile()) {
+        reply.code(404);
+        return { error: "file_not_found" };
+      }
+
+      reply.header("Content-Type", "image/jpeg");
+      reply.header("Content-Length", stat.size.toString());
+      reply.header("Cache-Control", "public, max-age=31536000, immutable");
+      return reply.send(fs.createReadStream(fullPath));
+    } catch (error) {
+      const err = error as NodeJS.ErrnoException;
+      if (err.code === "ENOENT") {
+        reply.code(404);
+        return { error: "file_not_found" };
+      }
+      throw error;
+    }
   });
 
   app.get<{
@@ -324,6 +462,7 @@ export const registerHttpRoutes = (
         videoId: video.id,
         videoUrl: video.streamPath,
         hlsUrl: `/videos/${video.id}/hls/playlist.m3u8`,
+        thumbnailsUrl: `/videos/${video.id}/thumbnails`,
         playbackTimeSec: 0,
         isPlaying: false,
         lastUpdatedAtMs: now,

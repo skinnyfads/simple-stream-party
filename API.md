@@ -12,11 +12,15 @@ This document explains how to use the backend API.
   - `DATA_DIR` (default: `data`)
   - `PUBLIC_BASE_URL` (optional, used for generated `shareUrl`)
   - `EXTERNAL_HLS_ALLOWED_HOSTS` (required for external HLS proxy; comma-separated trusted hosts, supports `*.example.com`)
+  - `THUMBNAIL_INTERVAL_SEC` (default: `10`)
+  - `THUMBNAIL_WIDTH` (default: `160`)
+  - `THUMBNAIL_HEIGHT` (default: `90`)
 
 ## Core Concepts
 
 - Videos are read from `./data` (or `DATA_DIR`).
 - Local subtitle files are read from `./data/subtitles` (`.vtt`, `.srt`).
+- HLS and seek-bar thumbnails are generated automatically for local videos.
 - A room is created from a selected `videoId`.
 - Join and real-time sync happen over WebSocket.
 - Playback state is server-authoritative.
@@ -55,7 +59,10 @@ Response:
       "sizeBytes": 12582912,
       "modifiedAtMs": 1739720000000,
       "hlsUrl": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
-      "hlsStatus": "ready"
+      "hlsStatus": "ready",
+      "thumbnailStatus": "ready",
+      "thumbnailsUrl": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/thumbnails",
+      "thumbnailVttUrl": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/thumbnails.vtt"
     }
   ]
 }
@@ -98,6 +105,70 @@ Possible errors:
 - `400 { "error": "invalid_proxy_target" }`
 - `403 { "error": "forbidden_proxy_target" }`
 - `502 { "error": "upstream_request_failed" }`
+
+## 3.1) Seek-bar Thumbnails
+
+Thumbnails are generated automatically for local videos and stored as sprite
+sheets under `DATA_DIR/hls/<videoId>/thumbs/`. External HLS videos do not have
+thumbnails.
+
+### `GET /videos/:videoId/thumbnails`
+
+Returns thumbnail sprite metadata once generation is complete. While generation
+is still running, returns the current status (`pending`, `processing`, or
+`error`).
+
+Example Response (ready):
+
+```json
+{
+  "videoId": "ZXhhbXBsZS5tcDQ",
+  "status": "ready",
+  "durationSec": 7200,
+  "intervalSec": 10,
+  "width": 160,
+  "height": 90,
+  "columns": 10,
+  "rows": 10,
+  "tileCount": 720,
+  "sprites": [
+    {
+      "url": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/thumbnails/sprite_000.jpg",
+      "fileName": "sprite_000.jpg",
+      "startTimeSec": 0,
+      "tileCount": 100
+    }
+  ],
+  "vttUrl": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/thumbnails.vtt"
+}
+```
+
+To resolve a thumbnail for a hover time, compute:
+
+```text
+index = floor(timeSec / intervalSec)
+sheet = index / (columns * rows)
+tile = index % (columns * rows)
+x = (tile % columns) * width
+y = floor(tile / columns) * height
+```
+
+### `GET /videos/:videoId/thumbnails.vtt`
+
+Returns a WebVTT thumbnail track. Each cue references a region of a sprite sheet
+using the standard `#xywh=` media fragment syntax.
+
+### `GET /videos/:videoId/thumbnails/:spriteFile`
+
+Serves a sprite sheet image (`.jpg`). Sprite files are immutable and cached
+aggressively.
+
+Possible errors:
+
+- `404 { "error": "thumbnails_not_supported" }` for external videos
+- `404 { "error": "thumbnails_not_ready" }`
+- `404 { "error": "file_not_found" }`
+- `400 { "error": "invalid_thumbnail_file" }`
 
 ## 4) Subtitles (Soft-subs)
 
@@ -198,6 +269,7 @@ Response (`201`):
     "videoId": "ZXhhbXBsZS5tcDQ",
     "videoUrl": "/videos/ZXhhbXBsZS5tcDQ/stream",
     "hlsUrl": "/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
+    "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
     "playbackTimeSec": 0,
     "isPlaying": false,
     "lastUpdatedAtMs": 1739720000000,
@@ -271,6 +343,7 @@ Response (`200`):
       "videoId": "ZXhhbXBsZS5tcDQ",
       "videoUrl": "/videos/ZXhhbXBsZS5tcDQ/stream",
       "hlsUrl": "/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
+      "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
       "playbackTimeSec": 44.2,
       "isPlaying": false,
       "lastUpdatedAtMs": 1739720044200,
@@ -443,6 +516,7 @@ Possible errors:
       "videoId": "ZXhhbXBsZS5tcDQ",
       "videoUrl": "/videos/ZXhhbXBsZS5tcDQ/stream",
       "hlsUrl": "/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
+      "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
       "playbackTimeSec": 42.3,
       "isPlaying": true,
       "lastUpdatedAtMs": 1739720042300,
@@ -499,6 +573,7 @@ Possible errors:
       "videoId": "ZXhhbXBsZS5tcDQ",
       "videoUrl": "/videos/ZXhhbXBsZS5tcDQ/stream",
       "hlsUrl": "/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
+      "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
       "playbackTimeSec": 44.2,
       "isPlaying": false,
       "lastUpdatedAtMs": 1739720044200,
@@ -566,11 +641,12 @@ Playback actions (`play`, `pause`, `seek`, `changeVideo`) are not emitted as cha
 3. Copy/share `shareUrl` (contains room id + token).
 4. Connect WebSocket to `/rooms/:roomId/ws?userId=...&inviteToken=...&nickname=...`.
 5. On `welcome`, load `room.playback.hlsUrl` (or poll `status` if processing) and initial message list.
-6. Send `playback` messages when the user interacts with player controls.
-7. Apply updates from `room_state` events.
-8. Send/receive chat through `chat`/`chat_delete` and `chat_message`/`chat_message_deleted` events.
-9. Send `profile:setNickname` when user updates display name.
-10. When a user leaves intentionally, call `POST /rooms/:roomId/leave`.
+6. Fetch `room.playback.thumbnailsUrl` for seek-bar hover previews (poll until `status` is `ready`).
+7. Send `playback` messages when the user interacts with player controls.
+8. Apply updates from `room_state` events.
+9. Send/receive chat through `chat`/`chat_delete` and `chat_message`/`chat_message_deleted` events.
+10. Send `profile:setNickname` when user updates display name.
+11. When a user leaves intentionally, call `POST /rooms/:roomId/leave`.
 
 ## Notes
 
