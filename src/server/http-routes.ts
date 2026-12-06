@@ -473,6 +473,7 @@ export const registerHttpRoutes = (
         isPlaying: false,
         lastUpdatedAtMs: now,
         subtitle: null,
+        subtitleOffsetSec: 0,
       },
       createdAtMs: now,
       revision: 1,

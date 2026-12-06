@@ -24,7 +24,7 @@ This document explains how to use the backend API.
 - A room is created from a selected `videoId`.
 - Join and real-time sync happen over WebSocket.
 - Playback state is server-authoritative.
-- Any joined user can control playback (`play`, `pause`, `seek`, `changeVideo`, `changeSubtitle`).
+- Any joined user can control playback (`play`, `pause`, `seek`, `changeVideo`, `changeSubtitle`, `changeSubtitleOffset`).
 
 ## 1) Health Check
 
@@ -280,7 +280,8 @@ Response (`201`):
     "playbackTimeSec": 0,
     "isPlaying": false,
     "lastUpdatedAtMs": 1739720000000,
-    "subtitle": null
+    "subtitle": null,
+    "subtitleOffsetSec": 0
   }
 }
 ```
@@ -354,7 +355,8 @@ Response (`200`):
       "playbackTimeSec": 44.2,
       "isPlaying": false,
       "lastUpdatedAtMs": 1739720044200,
-      "subtitle": null
+      "subtitle": null,
+      "subtitleOffsetSec": 0
     }
   }
 }
@@ -426,6 +428,20 @@ Clear subtitle:
 ```json
 { "type": "playback", "action": "changeSubtitle" }
 ```
+
+Adjust subtitle sync offset (seconds, clamped to `-60..60`; synced to every client).
+Use `subtitleOffsetDeltaSec` for relative nudges (accumulated server-side) or
+`subtitleOffsetSec` for an absolute value:
+
+```json
+{
+  "type": "playback",
+  "action": "changeSubtitleOffset",
+  "subtitleOffsetDeltaSec": 0.1
+}
+```
+
+Changing the video or subtitle resets the offset to `0`.
 
 Validation errors are returned as:
 
@@ -584,7 +600,8 @@ Possible errors:
       "playbackTimeSec": 44.2,
       "isPlaying": false,
       "lastUpdatedAtMs": 1739720044200,
-      "subtitle": null
+      "subtitle": null,
+      "subtitleOffsetSec": 0
     }
   }
 }

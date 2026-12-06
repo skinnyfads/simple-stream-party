@@ -104,6 +104,8 @@ export type ServerContext = {
     subtitleUrl?: string,
     subtitleLabel?: string,
     subtitleLanguage?: string,
+    subtitleOffsetSec?: number,
+    subtitleOffsetDeltaSec?: number,
   ) => Promise<{ ok: true; changed: boolean } | { ok: false; error: string }>;
   acquireControlLease: (room: Room, userId: string) => boolean;
   appendPlaybackActivity: (

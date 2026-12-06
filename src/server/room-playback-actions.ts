@@ -45,6 +45,8 @@ export const createPlaybackActionHandler = (
     subtitleUrl?: string,
     subtitleLabel?: string,
     subtitleLanguage?: string,
+    subtitleOffsetSec?: number,
+    subtitleOffsetDeltaSec?: number,
   ): Promise<PlaybackActionResult> => {
     const playback = normalizePlayback(room.playback, args.nowMs);
     const currentMs = args.nowMs();
@@ -112,6 +114,7 @@ export const createPlaybackActionHandler = (
             isPlaying: false,
             lastUpdatedAtMs: currentMs,
             subtitle: null,
+            subtitleOffsetSec: 0,
           };
           changed = true;
         }
@@ -154,6 +157,7 @@ export const createPlaybackActionHandler = (
             isPlaying: false,
             lastUpdatedAtMs: currentMs,
             subtitle: null,
+            subtitleOffsetSec: 0,
           };
           changed = true;
         }
@@ -198,6 +202,38 @@ export const createPlaybackActionHandler = (
         room.playback = {
           ...playback,
           subtitle: nextSubtitle,
+          subtitleOffsetSec: 0,
+          lastUpdatedAtMs: currentMs,
+        };
+        changed = true;
+      }
+    }
+
+    if (action === "changeSubtitleOffset") {
+      const hasAbsolute =
+        typeof subtitleOffsetSec === "number" &&
+        Number.isFinite(subtitleOffsetSec);
+      const hasDelta =
+        typeof subtitleOffsetDeltaSec === "number" &&
+        Number.isFinite(subtitleOffsetDeltaSec);
+      if (!hasAbsolute && !hasDelta) {
+        return { ok: false, error: "invalid_subtitle_offset" };
+      }
+
+      const currentOffsetSec =
+        typeof playback.subtitleOffsetSec === "number"
+          ? playback.subtitleOffsetSec
+          : 0;
+      const targetOffsetSec = hasDelta
+        ? currentOffsetSec + (subtitleOffsetDeltaSec as number)
+        : (subtitleOffsetSec as number);
+      const clampedOffset = Math.max(-60, Math.min(60, targetOffsetSec));
+      const nextOffsetSec = Math.round(clampedOffset * 1000) / 1000;
+
+      if (nextOffsetSec !== currentOffsetSec) {
+        room.playback = {
+          ...playback,
+          subtitleOffsetSec: nextOffsetSec,
           lastUpdatedAtMs: currentMs,
         };
         changed = true;

@@ -246,6 +246,8 @@ export const registerWsRoutes = (
             payload.subtitleUrl,
             payload.subtitleLabel,
             payload.subtitleLanguage,
+            payload.subtitleOffsetSec,
+            payload.subtitleOffsetDeltaSec,
           );
 
           if (!result.ok) {
@@ -339,7 +341,9 @@ export const registerWsRoutes = (
             },
             "Playback action applied",
           );
-          context.appendPlaybackActivity(room, userId, payload.action);
+          if (payload.action !== "changeSubtitleOffset") {
+            context.appendPlaybackActivity(room, userId, payload.action);
+          }
 
           if (payload.action === "changeVideo") {
             context.sendRoomStateToSocket(
@@ -375,6 +379,26 @@ export const registerWsRoutes = (
               request,
               userId,
               "subtitle_change",
+              payload.action,
+              socket,
+            );
+            return;
+          }
+
+          if (payload.action === "changeSubtitleOffset") {
+            context.sendRoomStateToSocket(
+              socket,
+              room,
+              request,
+              userId,
+              "playback",
+              payload.action,
+            );
+            context.broadcastRoomState(
+              room,
+              request,
+              userId,
+              "playback",
               payload.action,
               socket,
             );
