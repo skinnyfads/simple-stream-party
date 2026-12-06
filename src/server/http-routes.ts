@@ -324,8 +324,11 @@ export const registerHttpRoutes = (
     }
   });
 
-  app.get("/subtitles", async (request) => {
-    const subtitles = await context.listSubtitles();
+  app.get<{
+    Querystring: { videoId?: string };
+  }>("/subtitles", async (request) => {
+    const videoId = request.query.videoId?.trim() || undefined;
+    const subtitles = await context.listSubtitles(videoId);
     const baseUrl = context.getBaseUrl(request);
     return {
       dataDir: context.subtitlesDir,
@@ -337,6 +340,9 @@ export const registerHttpRoutes = (
         modifiedAtMs: subtitle.modifiedAtMs,
         format: subtitle.format,
         trackUrl: `${baseUrl}${subtitle.trackPath}`,
+        ...(subtitle.videoId ? { videoId: subtitle.videoId } : {}),
+        ...(subtitle.label ? { label: subtitle.label } : {}),
+        ...(subtitle.language ? { language: subtitle.language } : {}),
       })),
     };
   });

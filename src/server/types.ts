@@ -86,6 +86,9 @@ export type SubtitleItem = {
   modifiedAtMs: number;
   trackPath: string;
   format: SubtitleFormat;
+  videoId?: string;
+  label?: string;
+  language?: string;
 };
 
 export type RequestLike = {

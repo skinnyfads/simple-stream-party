@@ -2,6 +2,10 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import env from "../env.js";
+import {
+  getEmbeddedDir,
+  readEmbeddedSubtitleManifest,
+} from "./embedded-subtitles.js";
 import type {
   RequestLike,
   SubtitleFormat,
@@ -26,7 +30,7 @@ export type MediaHelpers = {
   toSafeSubtitleFileName: (value: string) => string | null;
   listVideos: () => Promise<VideoItem[]>;
   getVideoById: (videoId: string) => Promise<VideoItem | null>;
-  listSubtitles: () => Promise<SubtitleItem[]>;
+  listSubtitles: (videoId?: string) => Promise<SubtitleItem[]>;
   getSubtitleById: (subtitleId: string) => Promise<SubtitleItem | null>;
   readSubtitleAsVtt: (subtitle: SubtitleItem) => Promise<string>;
 };
@@ -341,22 +345,100 @@ export const createMediaHelpers = (): MediaHelpers => {
     return null;
   };
 
-  const listSubtitles = async (): Promise<SubtitleItem[]> => {
+  const isSafeVideoId = (value: string): boolean =>
+    /^[A-Za-z0-9_-]+$/.test(value);
+
+  const listEmbeddedSubtitles = async (
+    videoId: string,
+  ): Promise<SubtitleItem[]> => {
+    if (!isSafeVideoId(videoId)) {
+      return [];
+    }
+
+    const dir = getEmbeddedDir(dataDir, videoId);
+    const manifest = await readEmbeddedSubtitleManifest(dataDir, videoId);
+    const items: SubtitleItem[] = [];
+
+    if (manifest) {
+      for (const track of manifest.tracks) {
+        const stat = await fsp
+          .stat(path.join(dir, track.fileName))
+          .catch(() => null);
+        if (!stat || !stat.isFile()) {
+          continue;
+        }
+        const id = toSubtitleId(`embedded/${videoId}/${track.fileName}`);
+        items.push({
+          id,
+          fileName: track.fileName,
+          sizeBytes: stat.size,
+          modifiedAtMs: stat.mtimeMs,
+          trackPath: trackPathForSubtitleId(id),
+          format: "vtt",
+          videoId,
+          ...(track.label ? { label: track.label } : {}),
+          ...(track.language ? { language: track.language } : {}),
+        });
+      }
+      return items;
+    }
+
+    // Fallback for tracks extracted before a manifest was written.
     let entries: fs.Dirent[];
+    try {
+      entries = await fsp.readdir(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+
+    for (const entry of entries) {
+      if (!entry.isFile()) {
+        continue;
+      }
+      if (path.extname(entry.name).toLowerCase() !== ".vtt") {
+        continue;
+      }
+      const stat = await fsp
+        .stat(path.join(dir, entry.name))
+        .catch(() => null);
+      if (!stat || !stat.isFile()) {
+        continue;
+      }
+      const id = toSubtitleId(`embedded/${videoId}/${entry.name}`);
+      items.push({
+        id,
+        fileName: entry.name,
+        sizeBytes: stat.size,
+        modifiedAtMs: stat.mtimeMs,
+        trackPath: trackPathForSubtitleId(id),
+        format: "vtt",
+        videoId,
+        label: entry.name,
+      });
+    }
+
+    return items;
+  };
+
+  const listSubtitles = async (
+    videoId?: string,
+  ): Promise<SubtitleItem[]> => {
+    const subtitles: SubtitleItem[] = [];
+
+    let entries: fs.Dirent[] = [];
     try {
       entries = await fsp.readdir(subtitlesDir, { withFileTypes: true });
     } catch (error) {
       const err = error as NodeJS.ErrnoException;
-      if (err.code === "ENOENT") {
-        return [];
+      if (err.code !== "ENOENT") {
+        throw error;
       }
-      throw error;
     }
 
-    const files = entries.filter((entry) => entry.isFile());
-    const subtitles: SubtitleItem[] = [];
-
-    for (const file of files) {
+    for (const file of entries) {
+      if (!file.isFile()) {
+        continue;
+      }
       const ext = path.extname(file.name).toLowerCase();
       if (!SUBTITLE_EXTENSIONS.has(ext)) {
         continue;
@@ -379,6 +461,27 @@ export const createMediaHelpers = (): MediaHelpers => {
         trackPath: trackPathForSubtitleId(id),
         format,
       });
+    }
+
+    const embeddedRoot = path.join(subtitlesDir, "embedded");
+    let embeddedVideoIds: string[] = [];
+
+    if (videoId) {
+      embeddedVideoIds = isSafeVideoId(videoId) ? [videoId] : [];
+    } else {
+      try {
+        const dirs = await fsp.readdir(embeddedRoot, { withFileTypes: true });
+        embeddedVideoIds = dirs
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name)
+          .filter((name) => isSafeVideoId(name));
+      } catch {
+        embeddedVideoIds = [];
+      }
+    }
+
+    for (const embeddedVideoId of embeddedVideoIds) {
+      subtitles.push(...(await listEmbeddedSubtitles(embeddedVideoId)));
     }
 
     subtitles.sort((a, b) => b.modifiedAtMs - a.modifiedAtMs);
@@ -418,6 +521,26 @@ export const createMediaHelpers = (): MediaHelpers => {
         return null;
       }
 
+      let embeddedVideoId: string | undefined;
+      let label: string | undefined;
+      let language: string | undefined;
+
+      if (fileName.startsWith("embedded/")) {
+        const parts = fileName.split("/");
+        if (parts.length === 3) {
+          embeddedVideoId = parts[1];
+          const manifest = await readEmbeddedSubtitleManifest(
+            dataDir,
+            embeddedVideoId,
+          );
+          const track = manifest?.tracks.find(
+            (entry) => entry.fileName === parts[2],
+          );
+          label = track?.label;
+          language = track?.language;
+        }
+      }
+
       return {
         id: subtitleId,
         fileName,
@@ -425,6 +548,9 @@ export const createMediaHelpers = (): MediaHelpers => {
         modifiedAtMs: stat.mtimeMs,
         trackPath: trackPathForSubtitleId(subtitleId),
         format,
+        ...(embeddedVideoId ? { videoId: embeddedVideoId } : {}),
+        ...(label ? { label } : {}),
+        ...(language ? { language } : {}),
       };
     } catch (error) {
       const err = error as NodeJS.ErrnoException;

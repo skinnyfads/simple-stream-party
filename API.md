@@ -174,7 +174,11 @@ Possible errors:
 
 ### `GET /subtitles`
 
-Returns subtitle files from `DATA_DIR/subtitles` (`.vtt`, `.srt`).
+Returns subtitle files from `DATA_DIR/subtitles` (`.vtt`, `.srt`), including
+text subtitle tracks extracted from a transcoded video's embedded streams.
+
+Optional query: `?videoId=<videoId>` limits extracted embedded tracks to that
+video. Uploaded subtitle files are always included.
 
 Response:
 
@@ -194,6 +198,9 @@ Response:
   ]
 }
 ```
+
+Extracted embedded tracks additionally include `videoId`, `label`, and
+(optionally) `language`.
 
 ### `GET /subtitles/:subtitleId/track`
 

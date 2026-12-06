@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { createEmbeddedSubtitleExtractor } from "./embedded-subtitles.js";
 import {
   createThumbnailGenerator,
   type ThumbnailMeta,
@@ -46,6 +47,7 @@ export const createHlsTranscoder = (dataDir: string): HlsTranscoder => {
   const hlsBaseDir = path.join(dataDir, "hls");
   const states = new Map<string, HlsVideoState>();
   const thumbnails = createThumbnailGenerator(dataDir);
+  const embeddedSubtitles = createEmbeddedSubtitleExtractor(dataDir);
 
   const getHlsDir = (videoId: string): string =>
     path.join(hlsBaseDir, videoId);
@@ -197,7 +199,15 @@ export const createHlsTranscoder = (dataDir: string): HlsTranscoder => {
           `[hls] transcoding ${videoId} (${canCopy ? "transmux" : "re-encode"})...`,
         );
 
+        // Extract embedded subtitles from the source while HLS is transcoding.
+        // Must finish before the original source is deleted by the caller.
+        const subtitleJob = embeddedSubtitles.ensureExtracted(
+          videoId,
+          sourceFilePath,
+        );
+
         const result = await runFfmpeg(sourceFilePath, hlsDir, canCopy);
+        await subtitleJob;
 
         if (result.ok) {
           state.status = "ready";

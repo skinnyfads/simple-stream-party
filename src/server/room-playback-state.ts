@@ -122,6 +122,8 @@ type CreateRoomPlaybackStateArgs = {
   getSubtitleById: (subtitleId: string) => Promise<{
     fileName: string;
     trackPath: string;
+    label?: string;
+    language?: string;
   } | null>;
   resolveBaseUrl: (request?: RequestLike) => string;
 };

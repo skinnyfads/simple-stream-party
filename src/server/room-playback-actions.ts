@@ -26,6 +26,8 @@ type CreatePlaybackActionHandlerArgs = {
   getSubtitleById: (subtitleId: string) => Promise<{
     fileName: string;
     trackPath: string;
+    label?: string;
+    language?: string;
   } | null>;
   externalHlsUrlByVideoId: Map<string, string>;
 };
@@ -176,8 +178,8 @@ export const createPlaybackActionHandler = (
         nextSubtitle = {
           source: "local",
           trackUrl: subtitle.trackPath,
-          label: normalizedLabel ?? subtitle.fileName,
-          language: normalizedLanguage,
+          label: normalizedLabel ?? subtitle.label ?? subtitle.fileName,
+          language: normalizedLanguage ?? subtitle.language,
         };
       } else if (subtitleUrl?.trim()) {
         const normalizedSubtitleUrl = normalizeExternalSubtitleUrl(subtitleUrl);
