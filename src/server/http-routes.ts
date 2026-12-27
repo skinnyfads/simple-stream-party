@@ -5,6 +5,10 @@ import type { FastifyInstance } from "fastify";
 import type { ServerContext } from "./context.js";
 import { isExternalVideoId } from "./external-video-id.js";
 import { createExternalHlsProxy } from "./external-hls-proxy.js";
+import {
+  buildOfflineManifest,
+  OfflineManifestError,
+} from "./offline-manifest.js";
 import type { Room, SubtitleItem } from "./types.js";
 
 export const registerHttpRoutes = (
@@ -65,6 +69,46 @@ export const registerHttpRoutes = (
       videoId,
       status: context.hlsTranscoder.getStatus(videoId),
     };
+  });
+
+  app.get<{
+    Params: { videoId: string };
+  }>("/videos/:videoId/offline-manifest", async (request, reply) => {
+    const { videoId } = request.params;
+
+    if (isExternalVideoId(videoId)) {
+      reply.code(404);
+      return { error: "download_not_supported" };
+    }
+
+    const video = await context.getVideoById(videoId);
+    if (!video) {
+      reply.code(404);
+      return { error: "video_not_found" };
+    }
+
+    if (!context.hlsTranscoder.isReady(videoId)) {
+      reply.code(404);
+      return { error: "hls_not_ready" };
+    }
+
+    const baseUrl = context.getBaseUrl(request);
+    reply.header("Cache-Control", "no-cache");
+
+    try {
+      return await buildOfflineManifest({
+        videoId,
+        baseUrl,
+        hlsDir: context.hlsTranscoder.getHlsDir(videoId),
+        playlistPath: context.hlsTranscoder.getPlaylistPath(videoId),
+      });
+    } catch (error) {
+      if (error instanceof OfflineManifestError) {
+        reply.code(error.code === "hls_not_ready" ? 404 : 500);
+        return { error: error.code };
+      }
+      throw error;
+    }
   });
 
   app.get<{

@@ -171,6 +171,48 @@ Possible errors:
 - `404 { "error": "file_not_found" }`
 - `400 { "error": "invalid_thumbnail_file" }`
 
+## 3.2) Offline Download Manifest
+
+### `GET /videos/:videoId/offline-manifest`
+
+Returns a versioned list of the HLS playlist and segment metadata needed to
+cache a local VOD in the client's browser storage.
+
+Example Response:
+
+```json
+{
+  "videoId": "ZXhhbXBsZS5tcDQ",
+  "version": "a7f42e1c9b0d8a6f5c4e3d2b1a0987654321fedcba9876543210fedcba987654",
+  "playlistUrl": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
+  "durationSec": 14.634,
+  "totalBytes": 2621440,
+  "segmentCount": 2,
+  "segments": [
+    {
+      "index": 0,
+      "fileName": "segment_000.ts",
+      "url": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/hls/segment_000.ts",
+      "durationSec": 8.008,
+      "startTimeSec": 0,
+      "endTimeSec": 8.008,
+      "sizeBytes": 1310720
+    }
+  ]
+}
+```
+
+`version` changes when the playlist or segment files change and can be used by
+clients to invalidate stale cached copies. `totalBytes` is the sum of segment
+sizes.
+
+Possible errors:
+
+- `404 { "error": "download_not_supported" }` for external HLS videos
+- `404 { "error": "video_not_found" }`
+- `404 { "error": "hls_not_ready" }`
+- `500 { "error": "invalid_hls_playlist" }`
+
 ## 4) Subtitles (Soft-subs)
 
 ### `GET /subtitles`
