@@ -175,14 +175,18 @@ Possible errors:
 
 ### `GET /videos/:videoId/offline-manifest`
 
-Returns a versioned list of the HLS playlist and segment metadata needed to
-cache a local VOD in the client's browser storage.
+Returns a versioned list of the HLS playlist, segment, and local subtitle
+metadata needed to cache a local VOD in the client's browser storage.
+Absolute URLs use `PUBLIC_BASE_URL` when configured; behind a TLS-terminating
+proxy set `PUBLIC_BASE_URL` or enable `TRUST_PROXY=true` so generated URLs use
+HTTPS.
 
 Example Response:
 
 ```json
 {
   "videoId": "ZXhhbXBsZS5tcDQ",
+  "title": "example.mp4",
   "version": "a7f42e1c9b0d8a6f5c4e3d2b1a0987654321fedcba9876543210fedcba987654",
   "playlistUrl": "http://localhost:3000/videos/ZXhhbXBsZS5tcDQ/hls/playlist.m3u8",
   "durationSec": 14.634,
@@ -198,13 +202,26 @@ Example Response:
       "endTimeSec": 8.008,
       "sizeBytes": 1310720
     }
+  ],
+  "subtitles": [
+    {
+      "id": "ZXhhbXBsZS52dHQ",
+      "fileName": "example.vtt",
+      "format": "vtt",
+      "sizeBytes": 1024,
+      "modifiedAtMs": 1760000000000,
+      "url": "http://localhost:3000/subtitles/ZXhhbXBsZS52dHQ/track",
+      "label": "English",
+      "language": "en"
+    }
   ]
 }
 ```
 
-`version` changes when the playlist or segment files change and can be used by
-clients to invalidate stale cached copies. `totalBytes` is the sum of segment
-sizes.
+`version` changes when the playlist, segment files, or local subtitles change
+and can be used by clients to invalidate stale cached copies. `totalBytes` is
+the sum of segment sizes. Subtitle URLs return WebVTT content and can be cached
+alongside HLS files.
 
 Possible errors:
 

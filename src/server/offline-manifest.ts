@@ -12,14 +12,27 @@ export type OfflineManifestSegment = {
   sizeBytes: number;
 };
 
+export type OfflineManifestSubtitle = {
+  id: string;
+  fileName: string;
+  format: string;
+  sizeBytes: number;
+  modifiedAtMs: number;
+  url: string;
+  label?: string;
+  language?: string;
+};
+
 export type OfflineManifest = {
   videoId: string;
+  title: string;
   version: string;
   playlistUrl: string;
   durationSec: number;
   totalBytes: number;
   segmentCount: number;
   segments: OfflineManifestSegment[];
+  subtitles: OfflineManifestSubtitle[];
 };
 
 export type OfflineManifestErrorCode =
@@ -41,14 +54,18 @@ const roundSeconds = (value: number): number =>
 
 export const buildOfflineManifest = async ({
   videoId,
+  title,
   baseUrl,
   hlsDir,
   playlistPath,
+  subtitles = [],
 }: {
   videoId: string;
+  title: string;
   baseUrl: string;
   hlsDir: string;
   playlistPath: string;
+  subtitles?: OfflineManifestSubtitle[];
 }): Promise<OfflineManifest> => {
   let playlistText: string;
   try {
@@ -180,6 +197,16 @@ export const buildOfflineManifest = async ({
     );
   }
 
+  const sortedSubtitles = [...subtitles].sort((a, b) =>
+    a.id.localeCompare(b.id),
+  );
+  for (const subtitle of sortedSubtitles) {
+    versionHash.update(
+      `|subtitle:${subtitle.id}:${subtitle.fileName}:${subtitle.sizeBytes}:${Math.trunc(subtitle.modifiedAtMs)}`,
+      "utf8",
+    );
+  }
+
   const totalBytes = segments.reduce(
     (sum, segment) => sum + segment.sizeBytes,
     0,
@@ -187,11 +214,13 @@ export const buildOfflineManifest = async ({
 
   return {
     videoId,
+    title,
     version: versionHash.digest("hex"),
     playlistUrl: `${baseUrl}/videos/${encodeURIComponent(videoId)}/hls/playlist.m3u8`,
     durationSec: roundSeconds(elapsedSec),
     totalBytes,
     segmentCount: segments.length,
     segments,
+    subtitles: sortedSubtitles,
   };
 };

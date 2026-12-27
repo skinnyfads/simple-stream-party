@@ -96,11 +96,23 @@ export const registerHttpRoutes = (
     reply.header("Cache-Control", "no-cache");
 
     try {
+      const subtitles = await context.listSubtitles(videoId);
       return await buildOfflineManifest({
         videoId,
+        title: video.fileName,
         baseUrl,
         hlsDir: context.hlsTranscoder.getHlsDir(videoId),
         playlistPath: context.hlsTranscoder.getPlaylistPath(videoId),
+        subtitles: subtitles.map((subtitle) => ({
+          id: subtitle.id,
+          fileName: subtitle.fileName,
+          format: subtitle.format,
+          sizeBytes: subtitle.sizeBytes,
+          modifiedAtMs: subtitle.modifiedAtMs,
+          url: `${baseUrl}/subtitles/${encodeURIComponent(subtitle.id)}/track`,
+          ...(subtitle.label ? { label: subtitle.label } : {}),
+          ...(subtitle.language ? { language: subtitle.language } : {}),
+        })),
       });
     } catch (error) {
       if (error instanceof OfflineManifestError) {
