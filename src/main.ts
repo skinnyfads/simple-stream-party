@@ -9,6 +9,7 @@ import { registerWsRoutes } from "./server/ws-routes.js";
 const app = Fastify({
   logger: true,
   routerOptions: { maxParamLength: 512 },
+  trustProxy: env.TRUST_PROXY,
 });
 app.register(cors, {
   origin: "*",

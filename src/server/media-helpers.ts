@@ -166,22 +166,44 @@ export const createMediaHelpers = (): MediaHelpers => {
     return { start, end };
   };
 
+  const publicBaseUrl = env.PUBLIC_BASE_URL.trim().replace(/\/+$/, "");
+
+  const getFirstHeaderValue = (
+    value: string | string[] | undefined,
+  ): string | undefined => {
+    const raw = Array.isArray(value) ? value[0] : value;
+    const first = raw?.split(",")[0]?.trim();
+    return first || undefined;
+  };
+
   const getBaseUrl = (request: RequestLike): string => {
-    if (env.PUBLIC_BASE_URL) {
-      return env.PUBLIC_BASE_URL;
+    if (publicBaseUrl) {
+      return publicBaseUrl;
     }
 
-    const hostHeader = request.headers.host;
+    const forwardedHost = env.TRUST_PROXY
+      ? getFirstHeaderValue(request.headers["x-forwarded-host"])
+      : undefined;
+    const hostHeader = forwardedHost ?? request.headers.host;
     const host =
       typeof hostHeader === "string" && hostHeader.length > 0
         ? hostHeader
         : `${request.hostname}:${env.PORT}`;
-    return `${request.protocol}://${host}`;
+
+    const forwardedProto = env.TRUST_PROXY
+      ? getFirstHeaderValue(request.headers["x-forwarded-proto"])
+      : undefined;
+    const protocol =
+      forwardedProto === "http" || forwardedProto === "https"
+        ? forwardedProto
+        : request.protocol;
+
+    return `${protocol}://${host}`;
   };
 
   const getServerBaseUrl = (): string => {
-    if (env.PUBLIC_BASE_URL) {
-      return env.PUBLIC_BASE_URL;
+    if (publicBaseUrl) {
+      return publicBaseUrl;
     }
     return `http://${env.HOST}:${env.PORT}`;
   };
