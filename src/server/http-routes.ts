@@ -471,6 +471,7 @@ export const registerHttpRoutes = (
         thumbnailsUrl: `/videos/${video.id}/thumbnails`,
         playbackTimeSec: 0,
         isPlaying: false,
+        playbackRate: 1,
         lastUpdatedAtMs: now,
         subtitle: null,
         subtitleOffsetSec: 0,

@@ -6,6 +6,7 @@ import {
   normalizePlayback,
   normalizeSubtitleLabel,
   normalizeSubtitleLanguage,
+  parsePlaybackRate,
 } from "./room-playback-helpers.js";
 import type {
   PlaybackAction,
@@ -47,6 +48,7 @@ export const createPlaybackActionHandler = (
     subtitleLanguage?: string,
     subtitleOffsetSec?: number,
     subtitleOffsetDeltaSec?: number,
+    playbackRate?: number,
   ): Promise<PlaybackActionResult> => {
     const playback = normalizePlayback(room.playback, args.nowMs);
     const currentMs = args.nowMs();
@@ -112,6 +114,7 @@ export const createPlaybackActionHandler = (
             thumbnailsUrl: `/videos/${video.id}/thumbnails`,
             playbackTimeSec: 0,
             isPlaying: false,
+            playbackRate: playback.playbackRate,
             lastUpdatedAtMs: currentMs,
             subtitle: null,
             subtitleOffsetSec: 0,
@@ -155,6 +158,7 @@ export const createPlaybackActionHandler = (
             thumbnailsUrl: undefined,
             playbackTimeSec: 0,
             isPlaying: false,
+            playbackRate: playback.playbackRate,
             lastUpdatedAtMs: currentMs,
             subtitle: null,
             subtitleOffsetSec: 0,
@@ -234,6 +238,22 @@ export const createPlaybackActionHandler = (
         room.playback = {
           ...playback,
           subtitleOffsetSec: nextOffsetSec,
+          lastUpdatedAtMs: currentMs,
+        };
+        changed = true;
+      }
+    }
+
+    if (action === "changePlaybackRate") {
+      const nextPlaybackRate = parsePlaybackRate(playbackRate);
+      if (nextPlaybackRate === null) {
+        return { ok: false, error: "invalid_playback_rate" };
+      }
+
+      if (playback.playbackRate !== nextPlaybackRate) {
+        room.playback = {
+          ...playback,
+          playbackRate: nextPlaybackRate,
           lastUpdatedAtMs: currentMs,
         };
         changed = true;

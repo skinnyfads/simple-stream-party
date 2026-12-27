@@ -6,7 +6,8 @@ export type PlaybackAction =
   | "seek"
   | "changeVideo"
   | "changeSubtitle"
-  | "changeSubtitleOffset";
+  | "changeSubtitleOffset"
+  | "changePlaybackRate";
 
 export type SubtitleSource = "local" | "link";
 
@@ -25,6 +26,7 @@ export type PlaybackState = {
   thumbnailsUrl?: string;
   playbackTimeSec: number;
   isPlaying: boolean;
+  playbackRate: number;
   lastUpdatedAtMs: number;
   subtitle: SubtitleState | null;
   subtitleOffsetSec: number;
@@ -113,6 +115,7 @@ export type WsClientMessage =
       subtitleLanguage?: string;
       subtitleOffsetSec?: number;
       subtitleOffsetDeltaSec?: number;
+      playbackRate?: number;
     }
   | {
       type: "chat";

@@ -24,7 +24,8 @@ This document explains how to use the backend API.
 - A room is created from a selected `videoId`.
 - Join and real-time sync happen over WebSocket.
 - Playback state is server-authoritative.
-- Any joined user can control playback (`play`, `pause`, `seek`, `changeVideo`, `changeSubtitle`, `changeSubtitleOffset`).
+- Any joined user can control playback (`play`, `pause`, `seek`, `changeVideo`, `changePlaybackRate`, `changeSubtitle`, `changeSubtitleOffset`).
+- Playback progress advances at the room's `playbackRate`, and speed changes are synced to every client.
 
 ## 1) Health Check
 
@@ -279,6 +280,7 @@ Response (`201`):
     "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
     "playbackTimeSec": 0,
     "isPlaying": false,
+    "playbackRate": 1,
     "lastUpdatedAtMs": 1739720000000,
     "subtitle": null,
     "subtitleOffsetSec": 0
@@ -354,6 +356,7 @@ Response (`200`):
       "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
       "playbackTimeSec": 44.2,
       "isPlaying": false,
+      "playbackRate": 1,
       "lastUpdatedAtMs": 1739720044200,
       "subtitle": null,
       "subtitleOffsetSec": 0
@@ -382,6 +385,14 @@ Possible errors:
 
 ```json
 { "type": "playback", "action": "seek", "atTimeSec": 123.45 }
+```
+
+Change the room playback speed (`0.25` to `4.0`, rounded to two decimals; synced
+to every client). Playback progress advances at this rate, and the rate is
+preserved across play, pause, seek, and video changes:
+
+```json
+{ "type": "playback", "action": "changePlaybackRate", "playbackRate": 1.5 }
 ```
 
 ```json
@@ -452,6 +463,7 @@ Validation errors are returned as:
 Possible playback errors:
 
 - `invalid_seek_time`
+- `invalid_playback_rate`
 - `missing_video_id`
 - `invalid_external_hls_url`
 - `ambiguous_video_source`
@@ -542,6 +554,7 @@ Possible errors:
       "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
       "playbackTimeSec": 42.3,
       "isPlaying": true,
+      "playbackRate": 1,
       "lastUpdatedAtMs": 1739720042300,
       "subtitle": {
         "source": "local",
@@ -561,6 +574,7 @@ Possible errors:
       "action": "seek",
       "playbackTimeSec": 44.2,
       "isPlaying": false,
+      "playbackRate": 1,
       "videoId": "ZXhhbXBsZS5tcDQ",
       "createdAtMs": 1739720044200,
       "revision": 6
@@ -599,6 +613,7 @@ Possible errors:
       "thumbnailsUrl": "/videos/ZXhhbXBsZS5tcDQ/thumbnails",
       "playbackTimeSec": 44.2,
       "isPlaying": false,
+      "playbackRate": 1,
       "lastUpdatedAtMs": 1739720044200,
       "subtitle": null,
       "subtitleOffsetSec": 0

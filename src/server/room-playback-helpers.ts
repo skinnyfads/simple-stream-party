@@ -7,6 +7,32 @@ import type {
   SubtitleState,
 } from "./types.js";
 
+export const DEFAULT_PLAYBACK_RATE = 1;
+export const MIN_PLAYBACK_RATE = 0.25;
+export const MAX_PLAYBACK_RATE = 4;
+
+const roundPlaybackRate = (value: number): number =>
+  Math.round(value * 100) / 100;
+
+export const normalizePlaybackRate = (value: unknown): number => {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_PLAYBACK_RATE;
+  }
+  return roundPlaybackRate(
+    Math.min(MAX_PLAYBACK_RATE, Math.max(MIN_PLAYBACK_RATE, value)),
+  );
+};
+
+export const parsePlaybackRate = (value: unknown): number | null => {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return null;
+  }
+  if (value < MIN_PLAYBACK_RATE || value > MAX_PLAYBACK_RATE) {
+    return null;
+  }
+  return roundPlaybackRate(value);
+};
+
 export const playbackSummary = (playback: PlaybackState): string => {
   const minutes = (playback.playbackTimeSec / 60).toFixed(2);
   return `${playback.playbackTimeSec.toFixed(2)}s (${minutes}m)`;
@@ -122,15 +148,26 @@ export const normalizePlayback = (
   playback: PlaybackState,
   nowMs: () => number,
 ): PlaybackState => {
+  const playbackRate = normalizePlaybackRate(playback.playbackRate);
   if (!playback.isPlaying) {
-    return playback;
+    if (playback.playbackRate === playbackRate) {
+      return playback;
+    }
+    return {
+      ...playback,
+      playbackRate,
+    };
   }
 
   const currentMs = nowMs();
   const elapsedSec = Math.max(0, (currentMs - playback.lastUpdatedAtMs) / 1000);
   return {
     ...playback,
-    playbackTimeSec: Math.max(0, playback.playbackTimeSec + elapsedSec),
+    playbackRate,
+    playbackTimeSec: Math.max(
+      0,
+      playback.playbackTimeSec + elapsedSec * playbackRate,
+    ),
     lastUpdatedAtMs: currentMs,
   };
 };

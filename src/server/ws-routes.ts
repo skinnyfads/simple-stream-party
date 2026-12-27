@@ -248,6 +248,7 @@ export const registerWsRoutes = (
             payload.subtitleLanguage,
             payload.subtitleOffsetSec,
             payload.subtitleOffsetDeltaSec,
+            payload.playbackRate,
           );
 
           if (!result.ok) {
@@ -262,6 +263,7 @@ export const registerWsRoutes = (
                 externalHlsUrl: payload.externalHlsUrl,
                 subtitleId: payload.subtitleId,
                 subtitleUrl: payload.subtitleUrl,
+                playbackRate: payload.playbackRate,
                 error: result.error,
               },
               "Playback action rejected",
@@ -282,6 +284,7 @@ export const registerWsRoutes = (
                 externalHlsUrl: payload.externalHlsUrl,
                 subtitleId: payload.subtitleId,
                 subtitleUrl: payload.subtitleUrl,
+                playbackRate: payload.playbackRate,
                 playbackTime: context.playbackSummary(room.playback),
               },
               "Playback action ignored because state is unchanged",
@@ -337,11 +340,15 @@ export const registerWsRoutes = (
                 payload.subtitleUrl ?? room.playback.subtitle?.trackUrl,
               playbackTime: context.playbackSummary(room.playback),
               isPlaying: room.playback.isPlaying,
+              playbackRate: room.playback.playbackRate,
               revision: room.revision,
             },
             "Playback action applied",
           );
-          if (payload.action !== "changeSubtitleOffset") {
+          if (
+            payload.action !== "changeSubtitleOffset" &&
+            payload.action !== "changePlaybackRate"
+          ) {
             context.appendPlaybackActivity(room, userId, payload.action);
           }
 
@@ -385,7 +392,10 @@ export const registerWsRoutes = (
             return;
           }
 
-          if (payload.action === "changeSubtitleOffset") {
+          if (
+            payload.action === "changeSubtitleOffset" ||
+            payload.action === "changePlaybackRate"
+          ) {
             context.sendRoomStateToSocket(
               socket,
               room,
